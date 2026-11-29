@@ -64,7 +64,7 @@ async function answer(req: Request): Promise<NextResponse> {
   const opener = ctx.opener || setterFirstMessage(ctx.firstName);
   let playUrl = "";
   try {
-    const audio = await synthesizeSpeech({ text: opener, voiceId: "af_jessica" });
+    const audio = await synthesizeSpeech({ text: opener, voiceId: process.env.ELEVENLABS_VOICE_ID ? `eleven:${process.env.ELEVENLABS_VOICE_ID}` : "eleven:uYXf8XasLslADfZ2MB4u" });
     const id = randomUUID();
     putCallClip(id, new Uint8Array(audio.audio), audio.mime || "audio/mpeg");
     const sig = signTwiml({ id }, twimlSecret());

@@ -75,7 +75,7 @@ export function DemoStage() {
             ) : null}
             {show("call") ? (
               <li className="rounded-xl border border-border p-3 text-sm">
-                <p className="font-medium text-fg">Call recording · Example</p>
+                <p className="font-medium text-fg">Hear your AI setter · Hope · example only</p>
                 <audio ref={audioRef} className="mt-2 w-full" controls preload="none" src="/api/voice/preview?line=4">
                   Transcript only. Voice preview is off until an ElevenLabs key is set.
                 </audio>
@@ -131,7 +131,9 @@ export function DemoStage() {
           {SPEEDS.map((value) => (
             <button key={value} type="button" className={`min-h-11 rounded-full px-3 text-sm ${speed === value ? "bg-fg text-surface" : "border border-border text-fg"}`} onClick={() => setSpeed(value)}>{value}×</button>
           ))}
-          <Link href="/setter-demo" className="min-h-11 inline-flex items-center rounded-full px-3 text-sm font-semibold text-brand">Try it on your phone</Link>
+          <Link href="/setter-demo" className="min-h-11 inline-flex items-center rounded-full px-3 text-sm font-semibold text-brand">Hear your AI setter call you</Link>
+          <Link href="/build-call" className="min-h-11 inline-flex items-center rounded-full px-3 text-sm font-medium text-fg">Free 15-min build</Link>
+          <Link href="/reactivation-audit" className="min-h-11 inline-flex items-center rounded-full px-3 text-sm font-medium text-fg">Free 100-lead test</Link>
         </div>
       </div>
     </div>

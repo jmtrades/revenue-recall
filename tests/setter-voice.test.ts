@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { outboundCallBody } from "@/lib/voice/eleven-outbound";
 import { elevenSignatureOk, parsePostCall } from "@/lib/voice/post-call";
-import { JESSICA_VOICE_ID, SETTER_TTS, setterAgentPayload } from "@/lib/voice/setter-agent";
+import { HOPE_VOICE_ID, SETTER_TTS, setterAgentPayload } from "@/lib/voice/setter-agent";
 import { fallbackTwiml, signTwiml, signedTwimlUrl, twimlSignatureOk } from "@/lib/voice/twiml";
 import { createHmac } from "node:crypto";
 import { isNamedTestLead } from "@/lib/offers/purge-test-leads";
@@ -23,10 +23,11 @@ describe("Jess outbound voice", () => {
     expect(vars.booking_url).toContain("https://");
   });
 
-  it("keeps Jessica's voice settings and refuses the Twilio demo document", () => {
+  it("uses Hope on eleven_v4_turbo and refuses the Twilio demo document", () => {
     const agent = setterAgentPayload();
-    expect(agent.conversation_config.tts.voice_id).toBe(JESSICA_VOICE_ID);
-    expect(agent.conversation_config.tts.model_id).toBe(SETTER_TTS.modelId);
+    expect(agent.conversation_config.tts.voice_id).toBe(HOPE_VOICE_ID);
+    expect(agent.conversation_config.tts.model_id).toBe("eleven_v4_turbo");
+    expect(SETTER_TTS.modelId).toBe("eleven_v4_turbo");
     expect(agent.conversation_config.tts.stability).toBeCloseTo(0.38);
     expect(agent.conversation_config.tts.style).toBeCloseTo(0.3);
     const url = signedTwimlUrl("https://revenue-recall-relaunch.onrender.com", {
