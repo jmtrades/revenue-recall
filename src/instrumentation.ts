@@ -5,6 +5,10 @@ export async function register() {
   await hydrateRemoteStore().catch((err: unknown) => {
     console.error("postgres hydrate failed", err instanceof Error ? err.message : "unknown");
   });
+  const { purgeNamedTestLeads } = await import("@/lib/offers/purge-test-leads");
+  await purgeNamedTestLeads().catch((err: unknown) => {
+    console.error("test lead purge failed", err instanceof Error ? err.message : "unknown");
+  });
   const { startFreeScheduler } = await import("@/lib/free/scheduler");
   startFreeScheduler();
 }

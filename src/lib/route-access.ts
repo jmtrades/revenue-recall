@@ -34,6 +34,10 @@ export const PUBLIC_API = [
   "/api/t", // tracked-link redirect — self-authed by an HMAC click token
   "/api/client-error", // browser-error intake — rate-limited, schema-clamped, always 204 (errors on logged-out pages matter too)
   "/api/voice/preview", // public landing voice demo — fixed lines only, rate-limited, cached
+  "/api/voice/twiml", // Twilio fetches TwiML — HMAC signed, never the demo URL
+  "/api/voice/twiml/audio", // short-lived opener audio Twilio <Play>s
+  "/api/voice/twiml/gather", // speech/keypress after the opener
+  "/api/voice/eleven/post-call", // ElevenLabs post-call webhook — signature when a secret is set
   "/api/help/chat", // in-product help assistant — no tenant data; self-guards same-origin + rate limit
   "/api/health",
   "/api/chat", // public site chat — rate-limited, no secrets

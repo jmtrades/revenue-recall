@@ -32,24 +32,24 @@ export interface TeamPlan {
 
 const VARIANTS: Record<AgentRole, { id: string; body: string }[]> = {
   sdr: [
-    { id: "sdr-a", body: "Thanks for reaching out. What are you hoping this would take off your plate?" },
-    { id: "sdr-b", body: "Got it. Quick one so I don't waste your time — who is this for, and what does a good result look like?" },
+    { id: "sdr-a", body: "Hey, it's Jess from Revenue Recall. What would you want this to take off your plate?" },
+    { id: "sdr-b", body: "Hey, it's Jess. Quick one so I don't waste your time. Who decides, and what does a good month look like?" },
   ],
   setter: [
-    { id: "set-a", body: "Sounds like a fit. I can hold a short time to walk through it — want me to send a couple of slots?" },
-    { id: "set-b", body: "Happy to book a call so you can see it on your own list. What day is easiest?" },
+    { id: "set-a", body: "Sounds like a fit. I'll text you a link for 15 minutes so you don't have to copy anything. Want that?" },
+    { id: "set-b", body: "Happy to book a short call on your own list. I'll text the link. What day is easiest?" },
   ],
   closer: [
-    { id: "close-a", body: "The useful next step is a working session on your actual pipeline, not another pitch. Want me to set that?" },
-    { id: "close-b", body: "If the timing is real, I'll book the working session and you can decide after you've seen it." },
+    { id: "close-a", body: "The useful next step is a working session on your actual pipeline, not another pitch. Want me to text a time?" },
+    { id: "close-b", body: "If the timing is real, I'll text a link for the working session and you can decide after you've seen it." },
   ],
   recovery: [
-    { id: "rec-a", body: "You dropped off — I can text the link to hop back in, or grab a time if now is better." },
+    { id: "rec-a", body: "You stepped out. I can send the replay, or we can do a quick call. Which is easier?" },
     { id: "rec-b", body: "Missed you at the session. I can send the replay, or we can do a short call instead." },
   ],
   reactivation: [
-    { id: "re-a", body: "It's been a while. If this is still on your list, I can pick it up from where we left it." },
-    { id: "re-b", body: "Checking back once. If the timing's off, say so and I won't keep pinging." },
+    { id: "re-a", body: "Hey, it's Jess. It's been a while. If this is still on your list, I can pick it up from where we left it." },
+    { id: "re-b", body: "Checking back once. If the timing's off, just say so and I won't keep pinging." },
   ],
 };
 

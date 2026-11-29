@@ -3,7 +3,7 @@ import { blockedEmail } from "@/lib/offers/catalog";
 import { mapLeadgen } from "@/lib/offers/leadgen";
 import { dedupeLeads, estimateReactivation, parseLeadList } from "@/lib/offers/reactivation";
 import { parseScheduleEvent } from "@/lib/offers/schedule";
-import { planSetterOutreach } from "@/lib/offers/setter";
+import { afterCallSms, planSetterOutreach, setterMessage } from "@/lib/offers/setter";
 import { triageLead } from "@/lib/offers/triage";
 import { smsBody } from "@/lib/webinar/copy";
 import type { WebinarRegistrant, WebinarSession } from "@/lib/webinar/types";
@@ -25,6 +25,12 @@ describe("appointment-setting offers", () => {
     const cold = triageLead({ text: "just looking" });
     expect(cold.band).toBe("cold");
     expect(cold.qualified).toBe(false);
+    const coaching = triageLead({ text: "Coaching studio wants the setter demo", monthlyRevenue: 50000 });
+    expect(coaching.band).toBe("hot");
+    expect(coaching.qualified).toBe(true);
+    const warm = triageLead({ text: "Coaching studio", monthlyRevenue: 20000 });
+    expect(warm.band).not.toBe("cold");
+    expect(warm.qualified).toBe(true);
   });
 
   it("logs the call when the number is not verified on a trial account", () => {
@@ -36,8 +42,13 @@ describe("appointment-setting offers", () => {
       bookingUrl: "https://example.com/book",
     });
     expect(plan.call).toBe("skipped");
-    expect(plan.sms).toBe("sent");
+    expect(plan.sms).toBe("skipped");
     expect(plan.reason).toBe("twilio_trial_unverified");
+    const copy = setterMessage("Sam Coach", "https://revenue-recall-relaunch.onrender.com/build-call");
+    expect(copy.opener).toBe("Hey, is this Sam? Hi! It's Jess from Revenue Recall. You just asked for the setter demo a minute ago, right? Quick one: I'm actually the AI setter, and this call is the demo. Got two minutes?");
+    expect(copy.sms).toContain("https://revenue-recall-relaunch.onrender.com/build-call");
+    expect(copy.sms.toLowerCase()).not.toContain("rejoin");
+    expect(afterCallSms("Sam", "https://revenue-recall-relaunch.onrender.com/build-call")).toContain("link I mentioned");
     expect(planSetterOutreach({ email: "qa@example.com", phone: "+15555550100", test: true }).reason).toBe("test_mode");
     expect(planSetterOutreach({ email: "jmtrades1990@gmail.com", phone: "+15555550100" }).call).toBe("blocked");
   });

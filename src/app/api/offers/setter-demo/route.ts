@@ -6,9 +6,10 @@ import { resolveProvider } from "@/lib/crm/registry";
 import { trackAds } from "@/lib/ads/track";
 import { resolveAttribution } from "@/lib/ads/touch";
 import { OFFERS, blockedEmail } from "@/lib/offers/catalog";
-import { planSetterOutreach, setterMessage } from "@/lib/offers/setter";
+import { absoluteBookingUrl, firstNameOf, honestStatus, planSetterOutreach, setterMessage } from "@/lib/offers/setter";
 import { triageLead } from "@/lib/offers/triage";
 import { saveSetterRun } from "@/lib/offers/store";
+import { saveFollowup } from "@/lib/voice/followups";
 import { placeCall, sendEmail, sendSms } from "@/lib/comms";
 import { fireSpeedToLead } from "@/lib/agent/speed-to-lead";
 import { flushRemoteWrites, hydrateRemoteStore } from "@/lib/free/db";
@@ -59,7 +60,7 @@ export const POST = withGuard(async (req: Request) => {
   const contact = (await provider.listContacts()).find((c) => c.id === captured.contactId);
   if (contact && provider.updateContact) {
     await provider.updateContact(contact.id, {
-      attributes: { ...contact.attributes, offer: offer.id, triage: triage.band, bookingUrl: process.env.BOOKING_URL || "/book/local" },
+      attributes: { ...contact.attributes, offer: offer.id, triage: triage.band, bookingUrl: absoluteBookingUrl(), monthlyRevenue: Number.isFinite(monthlyRevenue) ? monthlyRevenue : contact.attributes?.monthlyRevenue ?? null },
     }).catch(() => contact);
   }
   await fireSpeedToLead(captured.contactId).catch(() => undefined);
@@ -77,19 +78,66 @@ export const POST = withGuard(async (req: Request) => {
     qualified: triage.qualified,
   }).catch(() => null);
 
+  const twilio = Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN);
+  const bookingUrl = absoluteBookingUrl();
   const plan = planSetterOutreach({
     email,
     phone,
     test,
-    voiceReady: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
-    bookingUrl: process.env.BOOKING_URL || "/book/local",
+    voiceReady: twilio,
+    smsViaTwilio: twilio && !process.env.SMS_WEBHOOK_URL,
+    emailReady: Boolean(process.env.RESEND_API_KEY || process.env.SENDGRID_API_KEY || process.env.EMAIL_WEBHOOK_URL),
+    bookingUrl,
   });
-  const copy = setterMessage(name, plan.bookingUrl);
-  if (!test && plan.call === "sent") {
-    await placeCall(phone, { opener: copy.opener, context: `Setter demo for ${business || name}`, meta: { offer: offer.id } }).catch(() => undefined);
+  const copy = setterMessage(name, bookingUrl);
+  let call = plan.call;
+  let sms = plan.sms;
+  let emailStatus = plan.email;
+  let reason = plan.reason;
+  const vars = {
+    firstName: firstNameOf(name),
+    offer: offer.id,
+    business,
+    revenue: Number.isFinite(monthlyRevenue) ? String(monthlyRevenue) : "",
+    bookingUrl,
+  };
+  if (call === "queued") {
+    const result = await placeCall(phone, {
+      opener: copy.opener,
+      voicemail: copy.voicemail,
+      context: `Setter demo for ${business || name}. Monthly revenue ${vars.revenue || "unknown"}.`,
+      meta: { offer: offer.id },
+      dynamic: vars,
+    }).catch((err: unknown) => ({ id: "", status: "failed" as const, provider: "twilio", detail: err instanceof Error ? err.message : "call failed" }));
+    const honest = honestStatus(result);
+    call = honest.status;
+    if (honest.status === "failed" || honest.status === "skipped_no_provider") reason = honest.detail;
+    if (result.provider === "elevenlabs" && honest.status === "queued") {
+      saveFollowup({
+        id: ("conversationId" in result ? result.conversationId : undefined) || result.id,
+        at: new Date().toISOString(),
+        phone,
+        firstName: vars.firstName,
+        bookingUrl,
+        email,
+        contactId: captured.contactId,
+        sms: "pending",
+      });
+      sms = "after_call";
+    }
   }
-  if (!test && plan.sms === "sent") await sendSms(phone, copy.sms).catch(() => undefined);
-  if (!test && plan.email === "sent") await sendEmail(email, copy.emailSubject, copy.emailBody).catch(() => undefined);
+  if (sms === "queued") {
+    const result = await sendSms(phone, copy.sms).catch((err: unknown) => ({ id: "", status: "failed" as const, provider: "twilio", detail: err instanceof Error ? err.message : "sms failed" }));
+    const honest = honestStatus(result);
+    sms = honest.status;
+    if (honest.status === "failed") reason = honest.detail;
+  }
+  if (emailStatus === "queued") {
+    const result = await sendEmail(email, copy.emailSubject, copy.emailBody).catch((err: unknown) => ({ id: "", status: "failed" as const, provider: "resend", detail: err instanceof Error ? err.message : "email failed" }));
+    const honest = honestStatus(result);
+    emailStatus = honest.status;
+    if (honest.status === "failed") reason = honest.detail;
+  }
   saveSetterRun({
     id: tracked?.eventId || captured.contactId,
     at: new Date().toISOString(),
@@ -98,10 +146,10 @@ export const POST = withGuard(async (req: Request) => {
     phone,
     business,
     triage: triage.band,
-    call: plan.call,
-    sms: plan.sms,
-    emailStatus: plan.email,
-    reason: plan.reason,
+    call,
+    sms,
+    emailStatus,
+    reason,
     test,
   });
   await flushRemoteWrites();
@@ -112,11 +160,11 @@ export const POST = withGuard(async (req: Request) => {
     eventId: tracked?.eventId,
     triage: triage.band,
     qualified: triage.qualified,
-    call: plan.call,
-    sms: plan.sms,
-    email: plan.email,
-    reason: plan.reason,
-    bookingUrl: plan.bookingUrl,
+    call,
+    sms,
+    email: emailStatus,
+    reason,
+    bookingUrl,
   });
   if (tracked?.eventId) res.cookies.set("rr_ads_pixel", `Lead:${tracked.eventId}`, { path: "/", maxAge: 120, sameSite: "lax" });
   return res;

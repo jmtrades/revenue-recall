@@ -76,11 +76,22 @@ export async function captureLead(lead: LeadInput): Promise<CaptureResult> {
   let newContact = false;
   if (existing) {
     contact = existing;
-    // Backfill company/title we didn't have before (best-effort, never destructive).
-    if (provider.updateContact && ((lead.company && !existing.company) || (lead.title && !existing.title))) {
-      contact = await provider
-        .updateContact(existing.id, { company: existing.company ?? lead.company, title: existing.title ?? lead.title })
-        .catch(() => existing);
+    // Same person again: refresh phone and any missing company, and keep the
+    // contact id so activities and the open deal stay attached.
+    const patch: Partial<Omit<Contact, "id">> = {};
+    if (lead.company && !existing.company) patch.company = lead.company;
+    if (lead.title && !existing.title) patch.title = lead.title;
+    if (lead.phone) {
+      const current = existing.points.find((p) => p.channel === "phone")?.value ?? "";
+      const same = digitsOf(current).length >= 10 && digitsOf(current).slice(-10) === digitsOf(lead.phone).slice(-10);
+      if (!same) patch.points = [...existing.points.filter((p) => p.channel !== "phone"), { channel: "phone", value: lead.phone }];
+    }
+    if (lead.email && !existing.points.some((p) => p.channel === "email" && normEmail(p.value) === normEmail(lead.email))) {
+      const points = patch.points ?? existing.points;
+      patch.points = [...points, { channel: "email", value: lead.email }];
+    }
+    if (Object.keys(patch).length && provider.updateContact) {
+      contact = await provider.updateContact(existing.id, patch).catch(() => existing);
     }
   } else {
     const points: ContactPoint[] = [];

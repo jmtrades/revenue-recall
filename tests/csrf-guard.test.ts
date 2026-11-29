@@ -36,6 +36,9 @@ describe("CSRF guard — which requests must prove same-origin", () => {
       "/api/chat",
       "/api/webinar-leak",
       "/api/offers/setter-demo",
+      "/api/voice/twiml",
+      "/api/voice/twiml/gather",
+      "/api/voice/eleven/post-call",
       "/api/offers/reactivation",
       "/api/journeys/preview",
       "/api/ads/collect", // browser funnel events
