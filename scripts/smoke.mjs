@@ -23,6 +23,7 @@ const ROUTES = [
   "/setter-demo",
   "/reactivation-audit",
   "/build-call",
+  "/demo",
   "/admin/offers",
   "/audit",
   "/status",

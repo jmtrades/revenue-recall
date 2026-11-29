@@ -18,6 +18,7 @@ const COLS: { heading: string; links: { label: string; href: string }[] }[] = [
   {
     heading: "Offers",
     links: [
+      { label: "Watch the example", href: "/demo" },
       { label: "60-second setter demo", href: "/setter-demo" },
       { label: "Dead-lead audit", href: "/reactivation-audit" },
       { label: "15-min build call", href: "/build-call" },

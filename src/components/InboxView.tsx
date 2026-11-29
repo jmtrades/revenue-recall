@@ -226,7 +226,8 @@ export function InboxView({
               {messages.map((m) => (
                 <div key={m.id} className={`flex ${m.direction === "outbound" ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[75%] rounded-2xl px-4 py-2 text-sm ${m.direction === "outbound" ? "bg-brand-strong text-white" : "bg-surface-2 text-fg"}`}>
-                    <p>{m.body}</p>
+                    {m.channel === "call" ? <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide">Call transcript</p> : null}
+                    <p className={m.channel === "call" ? "whitespace-pre-wrap" : ""}>{m.body}</p>
                     <p className={`mt-1 flex items-center gap-1 text-[10px] ${m.direction === "outbound" ? "text-fg/70" : "text-muted"}`}><ChannelIcon channel={m.channel} size={11} /> · {timeAgo(m.at)} ago</p>
                   </div>
                 </div>

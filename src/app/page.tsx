@@ -183,8 +183,8 @@ export default function LandingPage() {
               ))}
             </ul>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/setter-demo" className="cta group inline-flex items-center gap-2 rounded-full bg-brand-strong py-2 pl-5 pr-2 text-sm font-semibold text-white hover:bg-brand-strong/90">
-                Call me in 60 seconds
+              <Link href="/demo" className="cta group inline-flex items-center gap-2 rounded-full bg-brand-strong py-2 pl-5 pr-2 text-sm font-semibold text-white hover:bg-brand-strong/90">
+                Watch the example
                 <span className="grid h-7 w-7 place-items-center rounded-full bg-white/20 transition-transform duration-200 ease-out group-hover:translate-x-0.5">
                   <Arrow />
                 </span>
@@ -192,6 +192,9 @@ export default function LandingPage() {
               <Link href="/build-call" className="cta inline-flex items-center gap-2 rounded-full border border-border bg-surface/60 px-5 py-2.5 text-sm font-semibold text-fg transition-colors hover:bg-surface-2">
                 Book a 15-min build
                 <Arrow className="text-muted" />
+              </Link>
+              <Link href="/setter-demo" className="text-sm font-semibold text-brand hover:underline">
+                Call me in 60 seconds
               </Link>
               <Link href="/reactivation-audit" className="text-sm font-semibold text-brand hover:underline">
                 Audit dead leads
