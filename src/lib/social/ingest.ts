@@ -18,7 +18,6 @@ import { OFFERS } from "@/lib/offers/catalog";
 import { triageLead } from "@/lib/offers/triage";
 import { absoluteBookingUrl, firstNameOf, honestStatus, planSetterOutreach, setterMessage } from "@/lib/offers/setter";
 import { saveSetterRun } from "@/lib/offers/store";
-import { saveFollowup } from "@/lib/voice/followups";
 import { placeCall, sendEmail, sendSms } from "@/lib/comms";
 import { isAiConfigured } from "@/lib/ai/client";
 import { markDoNotContact } from "@/lib/opt-out";
@@ -212,10 +211,7 @@ export async function ingestSocialMessages(messages: InboundSocialMessage[]): Pr
             const honest = honestStatus(result);
             call = honest.status;
             if (honest.status === "failed") reason = honest.detail;
-            if (result.provider === "elevenlabs" && honest.status === "queued") {
-              saveFollowup({ id: ("conversationId" in result ? result.conversationId : undefined) || result.id, at: m.at, phone: fields.phone, firstName: vars.firstName, bookingUrl, email: fields.email, contactId: contact.id, sms: "pending" });
-              sms = "after_call";
-            }
+            if (result.provider === "elevenlabs" && honest.status === "queued") sms = "after_call";
           }
           if (sms === "queued" && fields?.phone) {
             const result = await sendSms(fields.phone, copy.sms).catch(() => ({ id: "", status: "failed" as const, provider: "twilio", detail: "sms failed" }));

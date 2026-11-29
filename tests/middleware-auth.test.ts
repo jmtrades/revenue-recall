@@ -32,6 +32,7 @@ describe("middleware auth-gate allowlist (real isPublicRoute)", () => {
       "/api/voice/twiml/audio",
       "/api/voice/twiml/gather",
       "/api/voice/eleven/post-call",
+      "/api/voice/inbound",
       "/api/offers/reactivation",
       "/api/journeys/preview",
       "/api/ads/collect",

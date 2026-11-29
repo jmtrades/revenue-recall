@@ -6,6 +6,12 @@ export interface OutboundVars {
   business: string;
   revenue: string;
   bookingUrl: string;
+  scenario?: string;
+  reason?: string;
+  webinarName?: string;
+  priorSummary?: string;
+  context?: string;
+  firstMessage?: string;
 }
 
 export interface ElevenCallResult {
@@ -23,19 +29,32 @@ function key(): string | undefined {
 export function dynamicVariables(vars: OutboundVars): Record<string, string> {
   return {
     first_name: vars.firstName || "there",
-    offer: vars.offer || "setter-demo",
+    offer: vars.offer || "",
     business: vars.business || "",
     revenue: vars.revenue || "",
     booking_url: vars.bookingUrl || "",
+    scenario: vars.scenario || "setter_demo",
+    reason: vars.reason || "",
+    webinar_name: vars.webinarName || "",
+    prior_summary: (vars.priorSummary || "").slice(0, 500),
+    context: (vars.context || "").slice(0, 800),
   };
 }
 
-export function outboundCallBody(input: { agentId: string; agentPhoneNumberId: string; to: string; vars: OutboundVars }): Record<string, unknown> {
+export function initiationData(vars: OutboundVars, allowOverride = true): Record<string, unknown> {
+  const data: Record<string, unknown> = { dynamic_variables: dynamicVariables(vars) };
+  if (allowOverride && vars.firstMessage) {
+    data.conversation_config_override = { agent: { first_message: vars.firstMessage, language: "en" } };
+  }
+  return data;
+}
+
+export function outboundCallBody(input: { agentId: string; agentPhoneNumberId: string; to: string; vars: OutboundVars; allowOverride?: boolean }): Record<string, unknown> {
   return {
     agent_id: input.agentId,
     agent_phone_number_id: input.agentPhoneNumberId,
     to_number: input.to,
-    conversation_initiation_client_data: { dynamic_variables: dynamicVariables(input.vars) },
+    conversation_initiation_client_data: initiationData(input.vars, input.allowOverride !== false),
   };
 }
 
@@ -45,7 +64,7 @@ export function registerCallBody(input: { agentId: string; from: string; to: str
     from_number: input.from,
     to_number: input.to,
     direction: "outbound",
-    conversation_initiation_client_data: { dynamic_variables: dynamicVariables(input.vars) },
+    conversation_initiation_client_data: initiationData(input.vars),
   };
 }
 
@@ -70,7 +89,10 @@ async function elevenPost(path: string, body: unknown): Promise<{ ok: boolean; s
 
 /** ElevenLabs places the call on a number already imported to the agent. */
 export async function elevenOutboundCall(input: { agentId: string; agentPhoneNumberId: string; to: string; vars: OutboundVars }): Promise<ElevenCallResult> {
-  const res = await elevenPost("/v1/convai/twilio/outbound-call", outboundCallBody(input));
+  let res = await elevenPost("/v1/convai/twilio/outbound-call", outboundCallBody(input));
+  if (!res.ok && /override/i.test(res.text)) {
+    res = await elevenPost("/v1/convai/twilio/outbound-call", outboundCallBody({ ...input, allowOverride: false }));
+  }
   if (!res.ok) {
     const detail = typeof res.json?.message === "string" ? res.json.message : res.text.slice(0, 180) || `elevenlabs_${res.status}`;
     return { callSid: "", conversationId: "", status: "failed", detail: `${res.status}: ${detail}` };

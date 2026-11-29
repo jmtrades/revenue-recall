@@ -5,6 +5,7 @@ import { JESSICA_VOICE_ID, SETTER_TTS, setterAgentPayload } from "@/lib/voice/se
 import { fallbackTwiml, signTwiml, signedTwimlUrl, twimlSignatureOk } from "@/lib/voice/twiml";
 import { createHmac } from "node:crypto";
 import { isNamedTestLead } from "@/lib/offers/purge-test-leads";
+import { classifyCallOutcome, scenarioFirstMessage, trialBlocksDial } from "@/lib/voice/scenarios";
 
 describe("Jess outbound voice", () => {
   it("builds the ElevenLabs outbound-call body and never a second agent id", () => {
@@ -60,6 +61,16 @@ describe("Jess outbound voice", () => {
     const params = { fn: "Sam" };
     const signed = signTwiml(params, "secret");
     expect(twimlSignatureOk(params, signed, "secret")).toBe(true);
+  });
+
+  it("fits the opening line to the scenario and blocks unverified trial dials", () => {
+    expect(scenarioFirstMessage({ scenario: "webinar_leave", firstName: "Sam", webinarName: "Offer workshop", reason: "left the webinar at minute 26" })).toContain("minute 26");
+    expect(scenarioFirstMessage({ scenario: "no_show", firstName: "Sam", webinarName: "", reason: "" })).toContain("missed each other");
+    expect(classifyCallOutcome("please stop calling")).toBe("opt_out");
+    expect(classifyCallOutcome("left a voicemail")).toBe("voicemail");
+    expect(classifyCallOutcome("we're booked for Thursday")).toBe("booked");
+    expect(trialBlocksDial("+15555550100", true)).toBe(true);
+    expect(trialBlocksDial("+16502885280", true)).toBe(false);
   });
 
   it("recognises only the named Grok test leads", () => {

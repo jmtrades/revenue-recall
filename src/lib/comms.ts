@@ -15,7 +15,9 @@
 
 import { appendEmailCompliance, appendSmsCompliance, complianceConfig } from "@/lib/compliance";
 import { brandedEmailHtml } from "@/lib/email-brand";
-import { elevenOutboundCall } from "@/lib/voice/eleven-outbound";
+import { elevenOutboundCall, type OutboundVars } from "@/lib/voice/eleven-outbound";
+import { bookingLink, scenarioFirstMessage, trialBlocksDial, type CallScenario, type CallVars } from "@/lib/voice/scenarios";
+import { saveFollowup } from "@/lib/voice/followups";
 import { publicCallOrigin, signedTwimlUrl, twimlSecret, type CallContext } from "@/lib/voice/twiml";
 
 export type ChannelKind = "email" | "sms" | "voice";
@@ -85,7 +87,18 @@ export interface VoiceCall {
    *  means English. */
   lang?: string;
   /** Passed into the ElevenLabs agent as dynamic variables. */
-  dynamic?: { firstName?: string; offer?: string; business?: string; revenue?: string; bookingUrl?: string };
+  dynamic?: {
+    firstName?: string;
+    offer?: string;
+    business?: string;
+    revenue?: string;
+    bookingUrl?: string;
+    scenario?: CallScenario;
+    reason?: string;
+    webinarName?: string;
+    priorSummary?: string;
+    context?: string;
+  };
   /** Human delivery for the gateway: model + ElevenLabs voice settings. */
   voice?: {
     stability: number;
@@ -268,6 +281,24 @@ const webhookVoice: VoiceTransport = {
   },
 };
 
+function callVars(call: VoiceCall): OutboundVars & { scenario: CallScenario } {
+  const scenario = call.dynamic?.scenario || "setter_demo";
+  const firstName = call.dynamic?.firstName || "there";
+  const vars: CallVars = {
+    firstName,
+    offer: call.dynamic?.offer || call.meta?.offer || "",
+    business: call.dynamic?.business || "",
+    revenue: call.dynamic?.revenue || "",
+    bookingUrl: call.dynamic?.bookingUrl || bookingLink(),
+    scenario,
+    reason: call.dynamic?.reason || "",
+    webinarName: call.dynamic?.webinarName || "",
+    priorSummary: call.dynamic?.priorSummary || "",
+    context: call.dynamic?.context || call.context || "",
+  };
+  return { ...vars, firstMessage: call.opener || scenarioFirstMessage(vars) };
+}
+
 function answerUrl(call: VoiceCall): string {
   const configured = env("CALL_TWIML_URL");
   if (configured && !configured.includes("demo.twilio.com")) return configured;
@@ -295,18 +326,22 @@ const twilioVoice: VoiceTransport = {
     const agentId = env("ELEVENLABS_AGENT_ID");
     const phoneNumberId = env("ELEVENLABS_PHONE_NUMBER_ID") || env("ELEVENLABS_AGENT_PHONE_NUMBER_ID");
     if (agentId && phoneNumberId && env("ELEVENLABS_API_KEY")) {
-      const native = await elevenOutboundCall({
-        agentId,
-        agentPhoneNumberId: phoneNumberId,
-        to: call.to,
-        vars: {
-          firstName: call.dynamic?.firstName || "there",
-          offer: call.dynamic?.offer || "setter-demo",
-          business: call.dynamic?.business || "",
-          revenue: call.dynamic?.revenue || "",
-          bookingUrl: call.dynamic?.bookingUrl || "",
-        },
-      });
+      if (call.meta?.aiPaused === "true") return { id: "", status: "failed", provider: "elevenlabs", detail: "ai_paused" };
+      if (trialBlocksDial(call.to)) return { id: "", status: "failed", provider: "elevenlabs", detail: "twilio_trial_unverified" };
+      const vars = callVars(call);
+      const native = await elevenOutboundCall({ agentId, agentPhoneNumberId: phoneNumberId, to: call.to, vars });
+      if (native.status === "queued") {
+        saveFollowup({
+          id: native.conversationId || native.callSid || `call_${Date.now()}`,
+          at: new Date().toISOString(),
+          phone: call.to,
+          firstName: vars.firstName,
+          bookingUrl: vars.bookingUrl,
+          contactId: call.meta?.contactId,
+          scenario: vars.scenario,
+          sms: "pending",
+        });
+      }
       return {
         id: native.callSid || native.conversationId || "elevenlabs",
         status: native.status === "queued" ? "queued" : "failed",

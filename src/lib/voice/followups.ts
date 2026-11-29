@@ -8,6 +8,7 @@ export interface CallFollowup {
   bookingUrl: string;
   email?: string;
   contactId?: string;
+  scenario?: string;
   sms: "pending" | "queued" | "skipped" | "failed";
   detail?: string;
 }
@@ -29,6 +30,28 @@ export function saveFollowup(row: CallFollowup): void {
 export function findFollowup(id: string, phone: string): CallFollowup | null {
   const digits = phone.replace(/\D/g, "").slice(-10);
   return read().find((item) => item.id === id || (digits.length >= 10 && item.phone.replace(/\D/g, "").slice(-10) === digits && item.sms === "pending")) ?? null;
+}
+
+export interface StoredTranscript {
+  id: string;
+  at: string;
+  contactId?: string;
+  name: string;
+  phone: string;
+  scenario: string;
+  outcome: string;
+  summary: string;
+  transcript: string;
+}
+
+export function saveTranscript(row: StoredTranscript): void {
+  const db = getFreeDb();
+  const prev = db?.readDoc<StoredTranscript[]>("local", "call-transcripts") ?? [];
+  db?.writeDoc("local", "call-transcripts", [row, ...prev.filter((item) => item.id !== row.id)].slice(0, 50));
+}
+
+export function listTranscripts(): StoredTranscript[] {
+  return getFreeDb()?.readDoc<StoredTranscript[]>("local", "call-transcripts") ?? [];
 }
 
 export function markFollowup(id: string, sms: CallFollowup["sms"], detail?: string): void {

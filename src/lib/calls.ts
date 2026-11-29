@@ -314,10 +314,22 @@ export async function runCallRetries(now: Date = new Date()): Promise<RetryRunRe
         .filter(Boolean)
         .join(" ");
       const { callVoiceProfile } = await import("@/lib/voice/tts");
+      if (contact.attributes?.aiPaused === "true" || contact.attributes?.aiPaused === true) {
+        result.skipped += 1;
+        continue;
+      }
       const res = await placeCall(phone, {
         from: org.callerId,
         context: retryContext,
         ...callVoiceProfile(org.ttsVoiceId),
+        dynamic: {
+          firstName: contact.name.split(/\s+/)[0] || "there",
+          scenario: "follow_up",
+          reason: `follow-up attempt ${attempts + 1}`,
+          business: contact.company || "",
+          priorSummary: retryHistory.join(" | "),
+          offer: "follow_up",
+        },
         meta: signCallMeta({ contactId: contact.id, ...(a.opportunityId ? { dealId: a.opportunityId } : {}), ...(orgIdForMeta ? { orgId: orgIdForMeta } : {}) }),
       }).catch(() => ({ status: "failed" as const }));
       if (res.status === "failed") {
