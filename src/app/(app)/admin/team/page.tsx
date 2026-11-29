@@ -7,6 +7,7 @@ import { hydrateRemoteStore, refreshRemoteDocs } from "@/lib/free/db";
 import { getSessionRole } from "@/lib/authz";
 import { isAuthRequired } from "@/lib/config";
 import { isAiConfigured } from "@/lib/ai/client";
+import { JOBS } from "@/lib/offers/catalog";
 
 export const metadata = { title: "Sales team — Revenue Recall" };
 export const dynamic = "force-dynamic";
@@ -33,6 +34,11 @@ export default async function TeamPage() {
         subtitle="Five roles share one timeline per lead. With an Anthropic key they write the line. Without it they use the tested templates. AI pauses when a lead says STOP or you set aiPaused on the contact."
       />
       <p className="mb-4 text-sm text-muted">Writer: {isAiConfigured() ? "Anthropic" : "Templates"}.</p>
+      <div className="mb-4 grid gap-2 sm:grid-cols-2">
+        {JOBS.map((job) => (
+          <div key={job.id} className="rounded-xl border border-border bg-surface px-3 py-3 text-sm font-medium text-fg">{job.label}</div>
+        ))}
+      </div>
       <Card title="Per agent">
         <table className="w-full text-left text-sm">
           <thead className="text-xs text-muted">

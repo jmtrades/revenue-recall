@@ -17,6 +17,7 @@ import { getReports } from "@/lib/queries";
 import { resolveProvider } from "@/lib/crm/registry";
 import { compactMoney, pct } from "@/lib/format";
 import { launchStatus } from "@/lib/launch";
+import { IntegrationChecklist } from "@/components/IntegrationChecklist";
 import { webinarArmed } from "@/lib/webinar/config";
 import { installSecret } from "@/lib/webinar/install";
 import { platformStatus } from "@/lib/webinar/platforms";
@@ -104,6 +105,7 @@ export default async function AdminPage() {
         subtitle="Your owner control panel — team, access, and system status in one place."
         action={<span className="flex gap-3"><Link href="/admin/offers" className="text-sm font-medium text-brand hover:underline">Offers</Link><Link href="/admin/ads" className="text-sm font-medium text-brand hover:underline">Ad costs</Link><Link href="/admin/team" className="text-sm font-medium text-brand hover:underline">Sales team</Link></span>}
       />
+      <IntegrationChecklist />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Workspace" value={org.name} icon="building" />

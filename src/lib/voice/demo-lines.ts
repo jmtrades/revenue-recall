@@ -39,4 +39,11 @@ export const DEMO_LINES: { voiceId: string; name: string; tone: string; emotion:
     emotion: "calm",
     text: "Hello, it's George. We never did close the loop on your project — completely my fault for letting it go quiet. If the timing's better now, I'd love to pick it back up.",
   },
+  {
+    voiceId: "af_sky",
+    name: "Matilda",
+    tone: "Warm · US",
+    emotion: "warm",
+    text: "Hey, is this Maya? It's Jess from Revenue Recall. You just left the offer workshop at minute 26. I'm the AI setter. Got two minutes?",
+  },
 ];
