@@ -28,7 +28,7 @@ export const DEMO_CALL: DemoLine[] = [
 
 export const DEMO_STEPS: DemoStep[] = [
   { id: "lead", at: 0, caption: "Example lead", narration: "An example Instagram lead and a webinar leave at minute 26 land together. Nothing is sent." },
-  { id: "call", at: 1, caption: "Jess calls", narration: "Jess calls within seconds. This is a recorded example in Matilda's voice settings, not a live phone call." },
+  { id: "call", at: 1, caption: "Jess calls", narration: "Jess calls within seconds. Press play to hear Hope. This is not a live phone call." },
   { id: "inbox", at: 2, caption: "Inbox", narration: "The text, email, and Instagram reply show up in one thread." },
   { id: "triage", at: 3, caption: "Triage", narration: "BANT marks Maya hot. A colder example stays on the list so you can see the difference." },
   { id: "booked", at: 4, caption: "Booked", narration: "The build call lands on the calendar." },

@@ -29,7 +29,7 @@ export const POST = withGuard(async (req: Request) => {
   if (!name || !EMAIL_RE.test(email)) return NextResponse.json({ error: "Name and a valid email are required." }, { status: 400 });
   if (blockedEmail(email)) return NextResponse.json({ error: "This address cannot be used." }, { status: 400 });
   const parsed = parseLeadList(list);
-  const unique = dedupeLeads(parsed.leads).filter((lead) => !blockedEmail(lead.email));
+  const unique = dedupeLeads(parsed.leads).filter((lead) => !blockedEmail(lead.email)).slice(0, 100);
   const estimate = estimateReactivation(unique);
   estimate.invalid = parsed.invalid;
   estimate.rows = parsed.leads.length + parsed.invalid;
@@ -43,7 +43,7 @@ export const POST = withGuard(async (req: Request) => {
     status: "draft",
     estimate,
     leadCount: unique.length,
-    leads: unique.slice(0, 500),
+    leads: unique.slice(0, 100),
   });
   const tracked = await trackAds({
     name: "Lead",

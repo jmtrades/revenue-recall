@@ -4,10 +4,11 @@
  * describe in code.
  */
 
-export const JESSICA_VOICE_ID = "cgSgspJ2msm6clMCkdW9";
+/** Hope, the library voice on the live Jess agent. Override with ELEVENLABS_VOICE_ID. */
+export const HOPE_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || "uYXf8XasLslADfZ2MB4u";
 
 export const SETTER_TTS = {
-  modelId: "eleven_flash_v2_5",
+  modelId: "eleven_v4_turbo",
   fallbackModelId: "eleven_turbo_v2_5",
   stability: 0.38,
   similarityBoost: 0.75,
@@ -92,7 +93,7 @@ export function setterAgentPayload(modelId: string = SETTER_TTS.modelId): AgentP
         },
       },
       tts: {
-        voice_id: JESSICA_VOICE_ID,
+        voice_id: HOPE_VOICE_ID,
         model_id: modelId,
         stability: SETTER_TTS.stability,
         similarity_boost: SETTER_TTS.similarityBoost,
