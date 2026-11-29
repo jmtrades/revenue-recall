@@ -42,7 +42,7 @@ export function listSetterRuns(): SetterRun[] {
 
 export function saveSetterRun(run: SetterRun): void {
   const db = getFreeDb();
-  const next = [run, ...read<SetterRun>(SETTER)].slice(0, 200);
+  const next = [run, ...read<SetterRun>(SETTER).filter((item) => item.id !== run.id)].slice(0, 200);
   if (db) db.writeDoc("local", SETTER, next);
 }
 

@@ -15,6 +15,8 @@
 
 import { appendEmailCompliance, appendSmsCompliance, complianceConfig } from "@/lib/compliance";
 import { brandedEmailHtml } from "@/lib/email-brand";
+import { elevenOutboundCall } from "@/lib/voice/eleven-outbound";
+import { publicCallOrigin, signedTwimlUrl, twimlSecret, type CallContext } from "@/lib/voice/twiml";
 
 export type ChannelKind = "email" | "sms" | "voice";
 
@@ -23,6 +25,7 @@ export interface SendResult {
   status: "sent" | "queued" | "logged" | "failed";
   provider: string;
   detail?: string;
+  conversationId?: string;
 }
 
 /**
@@ -81,6 +84,8 @@ export interface VoiceCall {
    *  replies). Only sent for languages the live-call stack supports; absent
    *  means English. */
   lang?: string;
+  /** Passed into the ElevenLabs agent as dynamic variables. */
+  dynamic?: { firstName?: string; offer?: string; business?: string; revenue?: string; bookingUrl?: string };
   /** Human delivery for the gateway: model + ElevenLabs voice settings. */
   voice?: {
     stability: number;
@@ -150,8 +155,8 @@ const resendEmail: EmailTransport = {
         signal: AbortSignal.timeout(15_000),
       });
       const json = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
-      if (!res.ok) throw new Error(json.message ?? `Resend ${res.status}`);
-      return { id: json.id ?? "resend", status: "sent", provider: "resend" };
+      if (!res.ok) throw new Error(`${res.status}: ${json.message ?? "Resend rejected the email"}`);
+      return { id: json.id ?? "resend", status: "queued", provider: "resend" };
     } catch (e) {
       return { id: "", status: "failed", provider: "resend", detail: e instanceof Error ? e.message : "send failed" };
     }
@@ -170,8 +175,8 @@ const sendgridEmail: EmailTransport = {
         body: JSON.stringify({ personalizations: [{ to: [{ email: to }] }], from: { email: from ?? configuredEmailFrom() }, subject, content: [{ type: "text/plain", value: body }, ...(html ? [{ type: "text/html", value: html }] : [])] }),
         signal: AbortSignal.timeout(15_000),
       });
-      if (!res.ok) throw new Error(`SendGrid ${res.status}`);
-      return { id: res.headers.get("x-message-id") ?? "sendgrid", status: "sent", provider: "sendgrid" };
+      if (!res.ok) throw new Error(`${res.status}: SendGrid rejected the email`);
+      return { id: res.headers.get("x-message-id") ?? "sendgrid", status: "queued", provider: "sendgrid" };
     } catch (e) {
       return { id: "", status: "failed", provider: "sendgrid", detail: e instanceof Error ? e.message : "send failed" };
     }
@@ -212,7 +217,11 @@ async function twilioRequest(path: string, form: Record<string, string>): Promis
     signal: AbortSignal.timeout(15_000),
   });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw new Error((json.message as string) ?? `Twilio ${res.status}`);
+  if (!res.ok) {
+    const code = json.code != null ? String(json.code) : String(res.status);
+    const message = (json.message as string) ?? "Twilio rejected the request";
+    throw new Error(`${code}: ${message}`);
+  }
   return { sid: json.sid as string, status: json.status as string };
 }
 
@@ -259,16 +268,58 @@ const webhookVoice: VoiceTransport = {
   },
 };
 
+function answerUrl(call: VoiceCall): string {
+  const configured = env("CALL_TWIML_URL");
+  if (configured && !configured.includes("demo.twilio.com")) return configured;
+  const origin = publicCallOrigin() || "https://revenue-recall-relaunch.onrender.com";
+  const secret = twimlSecret();
+  if (!secret) return "";
+  const ctx: CallContext = {
+    firstName: call.dynamic?.firstName || "there",
+    offer: call.dynamic?.offer || call.meta?.offer || "setter-demo",
+    business: call.dynamic?.business || "",
+    revenue: call.dynamic?.revenue || "",
+    bookingUrl: call.dynamic?.bookingUrl || "",
+    to: call.to,
+    from: call.from || platformCallerId(),
+    opener: call.opener || "",
+    voicemail: call.voicemail || "",
+  };
+  return signedTwimlUrl(origin, ctx, secret);
+}
+
 const twilioVoice: VoiceTransport = {
   id: "twilio",
   available: twilioReady,
-  async place({ to, from }) {
+  async place(call) {
+    const agentId = env("ELEVENLABS_AGENT_ID");
+    const phoneNumberId = env("ELEVENLABS_PHONE_NUMBER_ID") || env("ELEVENLABS_AGENT_PHONE_NUMBER_ID");
+    if (agentId && phoneNumberId && env("ELEVENLABS_API_KEY")) {
+      const native = await elevenOutboundCall({
+        agentId,
+        agentPhoneNumberId: phoneNumberId,
+        to: call.to,
+        vars: {
+          firstName: call.dynamic?.firstName || "there",
+          offer: call.dynamic?.offer || "setter-demo",
+          business: call.dynamic?.business || "",
+          revenue: call.dynamic?.revenue || "",
+          bookingUrl: call.dynamic?.bookingUrl || "",
+        },
+      });
+      return {
+        id: native.callSid || native.conversationId || "elevenlabs",
+        status: native.status === "queued" ? "queued" : "failed",
+        provider: "elevenlabs",
+        detail: native.detail,
+        conversationId: native.conversationId,
+      };
+    }
+    const url = answerUrl(call);
+    if (!url) return { id: "", status: "failed", provider: "twilio", detail: "no_voice_url" };
     try {
-      // Per-org caller ID wins; TWILIO_FROM_NUMBER is the platform fallback — so
-      // every org dials from THEIR own number, matching the SMS path (and the
-      // documented promise), not one shared line.
-      const r = await twilioRequest("Calls.json", { To: to, From: from || platformCallerId(), Url: env("CALL_TWIML_URL") ?? "http://demo.twilio.com/docs/voice.xml" });
-      return { id: r.sid ?? "twilio", status: "queued", provider: "twilio" };
+      const r = await twilioRequest("Calls.json", { To: call.to, From: call.from || platformCallerId(), Url: url, Method: "POST" });
+      return { id: r.sid ?? "twilio", status: r.status === "failed" ? "failed" : "queued", provider: "twilio", detail: r.status };
     } catch (e) {
       return { id: "", status: "failed", provider: "twilio", detail: e instanceof Error ? e.message : "call failed" };
     }
@@ -337,7 +388,7 @@ export async function sendSms(to: string, body: string, opts: { from?: string } 
  *  `opts` (context/voiceId/opener) is passed to the in-house agent gateway so
  *  the AI knows who it's calling and why; transports that don't run our agent
  *  simply ignore it. */
-export async function placeCall(to: string, opts: { from?: string; context?: string; voiceId?: string; opener?: string; voicemail?: string; meta?: Record<string, string>; lang?: string; voice?: VoiceCall["voice"] } = {}): Promise<SendResult> {
+export async function placeCall(to: string, opts: Omit<VoiceCall, "to"> = {}): Promise<SendResult> {
   const t = resolveVoice();
   return t ? t.place({ to, ...opts }) : logResult();
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { captureLead } from "@/lib/leads-capture";
+import { resolveProvider } from "@/lib/crm/registry";
 
 // captureLead runs against the in-memory CRM here (no DB/AI needed).
 describe("lead capture de-duplication", () => {
@@ -19,6 +20,19 @@ describe("lead capture de-duplication", () => {
     const b = await captureLead({ name: "Phone Lead 2", phone: phone.replace(/\D/g, "") }); // same number, no formatting
     expect(b.contactId).toBe(a.contactId);
     expect(b.deduped).toBe(true);
+  });
+
+  it("updates the phone on a repeat email and keeps the same contact", async () => {
+    const email = `phone-upd-${Date.now()}@example.com`;
+    const first = await captureLead({ name: "Same Person", email, phone: "+15555550111", notes: "first" });
+    const second = await captureLead({ name: "Same Person", email, phone: "+15555550222", notes: "new number" });
+    expect(second.contactId).toBe(first.contactId);
+    expect(second.deduped).toBe(true);
+    expect(second.dealId).toBe(first.dealId);
+    const contact = await (await resolveProvider()).getContact(first.contactId);
+    expect(contact?.points.find((point) => point.channel === "phone")?.value).toBe("+15555550222");
+    const notes = await (await resolveProvider()).listActivities(second.dealId);
+    expect(notes.length).toBeGreaterThan(0);
   });
 
   it("treats a genuinely different lead as new", async () => {

@@ -16,8 +16,9 @@ import { trackAds } from "@/lib/ads/track";
 import { mapLeadgen } from "@/lib/offers/leadgen";
 import { OFFERS } from "@/lib/offers/catalog";
 import { triageLead } from "@/lib/offers/triage";
-import { planSetterOutreach, setterMessage } from "@/lib/offers/setter";
+import { absoluteBookingUrl, firstNameOf, honestStatus, planSetterOutreach, setterMessage } from "@/lib/offers/setter";
 import { saveSetterRun } from "@/lib/offers/store";
+import { saveFollowup } from "@/lib/voice/followups";
 import { placeCall, sendEmail, sendSms } from "@/lib/comms";
 import { isAiConfigured } from "@/lib/ai/client";
 import { markDoNotContact } from "@/lib/opt-out";
@@ -189,29 +190,53 @@ export async function ingestSocialMessages(messages: InboundSocialMessage[]): Pr
           attribution: { first: null, last: { source: "meta", medium: "lead_ad", campaign: offer.id, content: offer.id, term: "", fbclid: "", gclid: "", ttclid: "", referrer: "", landing: offer.path, at: m.at } },
         }).catch(() => undefined);
         if (offer.id === "setter-demo") {
+          const twilio = Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN);
+          const bookingUrl = absoluteBookingUrl();
           const plan = planSetterOutreach({
             email: fields?.email,
             phone: fields?.phone,
-            voiceReady: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
+            voiceReady: twilio,
+            smsViaTwilio: twilio && !process.env.SMS_WEBHOOK_URL,
+            emailReady: Boolean(process.env.RESEND_API_KEY || process.env.SENDGRID_API_KEY || process.env.EMAIL_WEBHOOK_URL),
+            bookingUrl,
           });
-          const copy = setterMessage(fields?.name || contact.name, plan.bookingUrl);
-          if (plan.call === "sent" && fields?.phone) {
-            await placeCall(fields.phone, { opener: copy.opener, context: "Meta lead ad setter demo", meta: { offer: offer.id } }).catch(() => undefined);
+          const who = fields?.name || contact.name;
+          const copy = setterMessage(who, bookingUrl);
+          let call = plan.call;
+          let sms = plan.sms;
+          let emailStatus = plan.email;
+          let reason = plan.reason;
+          const vars = { firstName: firstNameOf(who), offer: offer.id, business: fields?.business || "", revenue: fields?.monthlyRevenue ? String(fields.monthlyRevenue) : "", bookingUrl };
+          if (call === "queued" && fields?.phone) {
+            const result = await placeCall(fields.phone, { opener: copy.opener, voicemail: copy.voicemail, context: "Meta lead ad setter demo", meta: { offer: offer.id }, dynamic: vars }).catch(() => ({ id: "", status: "failed" as const, provider: "twilio", detail: "call failed" }));
+            const honest = honestStatus(result);
+            call = honest.status;
+            if (honest.status === "failed") reason = honest.detail;
+            if (result.provider === "elevenlabs" && honest.status === "queued") {
+              saveFollowup({ id: ("conversationId" in result ? result.conversationId : undefined) || result.id, at: m.at, phone: fields.phone, firstName: vars.firstName, bookingUrl, email: fields.email, contactId: contact.id, sms: "pending" });
+              sms = "after_call";
+            }
           }
-          if (plan.sms === "sent" && fields?.phone) await sendSms(fields.phone, copy.sms).catch(() => undefined);
-          if (plan.email === "sent" && fields?.email) await sendEmail(fields.email, copy.emailSubject, copy.emailBody).catch(() => undefined);
+          if (sms === "queued" && fields?.phone) {
+            const result = await sendSms(fields.phone, copy.sms).catch(() => ({ id: "", status: "failed" as const, provider: "twilio", detail: "sms failed" }));
+            sms = honestStatus(result).status;
+          }
+          if (emailStatus === "queued" && fields?.email) {
+            const result = await sendEmail(fields.email, copy.emailSubject, copy.emailBody).catch(() => ({ id: "", status: "failed" as const, provider: "resend", detail: "email failed" }));
+            emailStatus = honestStatus(result).status;
+          }
           saveSetterRun({
             id: m.externalMessageId || contact.id,
             at: m.at,
-            name: fields?.name || contact.name,
+            name: who,
             email: fields?.email || "",
             phone: fields?.phone || "",
             business: fields?.business || "",
             triage: triage.band,
-            call: plan.call,
-            sms: plan.sms,
-            emailStatus: plan.email,
-            reason: plan.reason,
+            call,
+            sms,
+            emailStatus,
+            reason,
           });
         }
         recordTeamEvent({ at: m.at, role: "sdr", outcome: "reply", channel: platform });
