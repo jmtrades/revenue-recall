@@ -71,7 +71,7 @@ export const POST = withGuard(async (req: Request) => {
     //  2. set it as the org caller ID so outbound calls/texts use it immediately.
     const org = await getOrgSettings().catch(() => null);
     const smsUrl = org?.id ? inboundWebhookUrl("sms", org.id) ?? undefined : undefined;
-    const voiceUrl = process.env.TWILIO_INBOUND_VOICE_URL || undefined; // gateway TwiML endpoint, if deployed
+    const voiceUrl = process.env.TWILIO_INBOUND_VOICE_URL || `${process.env.RENDER_EXTERNAL_URL || "https://revenue-recall-relaunch.onrender.com"}/api/voice/inbound`;
     const bought = await buyNumber(parsed.data.number, { smsUrl, voiceUrl });
     const updated = await updateOrgSettings({ callerId: bought.number }).catch(() => null);
     return NextResponse.json({ bought, callerId: updated?.callerId ?? bought.number, inboundWired: Boolean(smsUrl) });

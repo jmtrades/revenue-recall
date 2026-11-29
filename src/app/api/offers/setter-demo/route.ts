@@ -9,7 +9,6 @@ import { OFFERS, blockedEmail } from "@/lib/offers/catalog";
 import { absoluteBookingUrl, firstNameOf, honestStatus, planSetterOutreach, setterMessage } from "@/lib/offers/setter";
 import { triageLead } from "@/lib/offers/triage";
 import { saveSetterRun } from "@/lib/offers/store";
-import { saveFollowup } from "@/lib/voice/followups";
 import { placeCall, sendEmail, sendSms } from "@/lib/comms";
 import { fireSpeedToLead } from "@/lib/agent/speed-to-lead";
 import { flushRemoteWrites, hydrateRemoteStore } from "@/lib/free/db";
@@ -112,19 +111,7 @@ export const POST = withGuard(async (req: Request) => {
     const honest = honestStatus(result);
     call = honest.status;
     if (honest.status === "failed" || honest.status === "skipped_no_provider") reason = honest.detail;
-    if (result.provider === "elevenlabs" && honest.status === "queued") {
-      saveFollowup({
-        id: ("conversationId" in result ? result.conversationId : undefined) || result.id,
-        at: new Date().toISOString(),
-        phone,
-        firstName: vars.firstName,
-        bookingUrl,
-        email,
-        contactId: captured.contactId,
-        sms: "pending",
-      });
-      sms = "after_call";
-    }
+    if (result.provider === "elevenlabs" && honest.status === "queued") sms = "after_call";
   }
   if (sms === "queued") {
     const result = await sendSms(phone, copy.sms).catch((err: unknown) => ({ id: "", status: "failed" as const, provider: "twilio", detail: err instanceof Error ? err.message : "sms failed" }));

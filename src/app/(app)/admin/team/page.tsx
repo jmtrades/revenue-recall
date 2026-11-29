@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader, Card } from "@/components/ui";
 import { teamReport } from "@/lib/agent/team";
+import { listTranscripts } from "@/lib/voice/followups";
+import { hydrateRemoteStore, refreshRemoteDocs } from "@/lib/free/db";
 import { getSessionRole } from "@/lib/authz";
 import { isAuthRequired } from "@/lib/config";
 import { isAiConfigured } from "@/lib/ai/client";
@@ -20,7 +22,10 @@ const LABEL: Record<string, string> = {
 export default async function TeamPage() {
   const role = await getSessionRole();
   if (isAuthRequired() && role !== "owner" && role !== "admin") redirect("/dashboard");
+  await hydrateRemoteStore().catch(() => undefined);
+  await refreshRemoteDocs().catch(() => undefined);
   const rows = teamReport();
+  const calls = listTranscripts().slice(0, 12);
   return (
     <div className="max-w-3xl">
       <PageHeader
@@ -49,6 +54,18 @@ export default async function TeamPage() {
             ))}
           </tbody>
         </table>
+      </Card>
+      <Card className="mt-4" title="Call transcripts">
+        {calls.length === 0 ? <p className="text-sm text-muted">No Jess calls yet. A finished call shows the transcript here and in the inbox thread.</p> : (
+          <ul className="space-y-3 text-sm">
+            {calls.map((call) => (
+              <li key={call.id} className="border-b border-border py-2">
+                <p className="font-medium text-fg">{call.name} · {call.scenario} · {call.outcome}</p>
+                <p className="mt-1 whitespace-pre-wrap text-muted">{call.transcript || call.summary}</p>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
       <p className="mt-4 text-sm text-muted">Reply rate and booked rate are these counts over the replies that role sent. Recovered revenue stays on the Results page, where the money is recorded.</p>
       <p className="mt-4 text-sm"><Link href="/admin" className="text-brand hover:underline">Back to admin</Link></p>

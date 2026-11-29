@@ -6,8 +6,12 @@ import { resolveProvider } from "@/lib/crm/registry";
 import { sendSms } from "@/lib/comms";
 import { afterCallSms, honestStatus, verifiedNumbers } from "@/lib/offers/setter";
 import { blockedEmail } from "@/lib/offers/catalog";
-import { findFollowup, markFollowup } from "@/lib/voice/followups";
+import { findFollowup, markFollowup, saveTranscript } from "@/lib/voice/followups";
 import { elevenSignatureOk, parsePostCall } from "@/lib/voice/post-call";
+import { classifyCallOutcome } from "@/lib/voice/scenarios";
+import { triageLead } from "@/lib/offers/triage";
+import { stopEnrollmentsForContact } from "@/lib/cadence";
+import { markDoNotContact } from "@/lib/opt-out";
 import { listSetterRuns, saveSetterRun } from "@/lib/offers/store";
 
 export const dynamic = "force-dynamic";
@@ -43,20 +47,42 @@ export const POST = withGuard(async (req: Request) => {
   const contact = wanted.length >= 10
     ? (await provider.listContacts()).find((item) => item.points.some((point) => (point.channel === "phone" || point.channel === "sms") && digits(point.value).slice(-10) === wanted))
     : undefined;
+  const disposition = classifyCallOutcome(`${parsed.outcome}\n${parsed.summary}\n${parsed.transcript}`);
+  const triage = triageLead({ text: `${parsed.summary}\n${parsed.transcript}` });
   if (contact) {
-    const summary = `Jess call (${parsed.outcome}). ${parsed.summary}${parsed.transcript ? `\n${parsed.transcript}` : ""}`.slice(0, 2000);
+    const summary = `Jess call (${disposition}). ${parsed.summary}${parsed.transcript ? `\n${parsed.transcript}` : ""}`.slice(0, 4000);
     await provider.logActivity({ contactId: contact.id, kind: "call", summary, direction: "outbound", occurredAt: new Date().toISOString() }).catch(() => undefined);
+    if (disposition === "booked" || disposition === "opt_out") await stopEnrollmentsForContact(contact.id).catch(() => 0);
+    if (disposition === "opt_out") await markDoNotContact(provider, contact).catch(() => false);
     if (provider.updateContact) {
       await provider.updateContact(contact.id, {
-        attributes: { ...contact.attributes, lastCallOutcome: parsed.outcome, lastCallAt: new Date().toISOString(), lastCallSummary: parsed.summary.slice(0, 500) },
+        attributes: {
+          ...contact.attributes,
+          lastCallOutcome: disposition,
+          lastCallAt: new Date().toISOString(),
+          lastCallSummary: parsed.summary.slice(0, 500),
+          triage: triage.band,
+          aiPaused: disposition === "opt_out" ? "true" : contact.attributes?.aiPaused ?? null,
+        },
       }).catch(() => undefined);
     }
   }
+  saveTranscript({
+    id: parsed.conversationId || `call_${Date.now()}`,
+    at: new Date().toISOString(),
+    contactId: contact?.id,
+    name: firstName,
+    phone,
+    scenario: followup?.scenario || "setter_demo",
+    outcome: disposition,
+    summary: parsed.summary,
+    transcript: parsed.transcript,
+  });
   let sms: "queued" | "skipped" | "failed" | "pending" = followup?.sms === "queued" ? "queued" : "pending";
   let detail = followup?.detail ?? "";
   const verified = [...verifiedNumbers()].some((n) => digits(n) === digits(phone) && digits(phone).length >= 10);
   const trial = process.env.TWILIO_TRIAL !== "0" && Boolean(process.env.TWILIO_ACCOUNT_SID);
-  if (followup && followup.sms === "pending" && phone && bookingUrl && !blockedEmail(followup.email)) {
+  if (disposition !== "opt_out" && followup && followup.sms === "pending" && phone && bookingUrl && !blockedEmail(followup.email)) {
     if (trial && !verified) {
       sms = "skipped";
       detail = "twilio_trial_unverified";

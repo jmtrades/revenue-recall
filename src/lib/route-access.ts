@@ -38,6 +38,7 @@ export const PUBLIC_API = [
   "/api/voice/twiml/audio", // short-lived opener audio Twilio <Play>s
   "/api/voice/twiml/gather", // speech/keypress after the opener
   "/api/voice/eleven/post-call", // ElevenLabs post-call webhook — signature when a secret is set
+  "/api/voice/inbound", // Twilio inbound voice — signature checked in the route
   "/api/help/chat", // in-product help assistant — no tenant data; self-guards same-origin + rate limit
   "/api/health",
   "/api/chat", // public site chat — rate-limited, no secrets

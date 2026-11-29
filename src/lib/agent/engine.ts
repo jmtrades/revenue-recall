@@ -269,12 +269,26 @@ export async function runTask(task: AgentTask): Promise<AgentRun> {
           if (t.opp.id) callMeta.dealId = t.opp.id;
           if (org.id) callMeta.orgId = org.id;
           const { callVoiceProfile } = await import("@/lib/voice/tts");
+          if (contact?.attributes?.aiPaused === "true" || contact?.attributes?.aiPaused === true) {
+            actions.push({ type: task.channel, dealId: t.opp.id, title: name, detail: "ai_paused", result: "skipped", source: "template", value: t.recoverable });
+            continue;
+          }
+          const scenario = t.reason === "no_show" ? "no_show" : t.reason === "lost_winnable" || t.reason === "going_cold" ? "reactivation" : "follow_up";
           const res = await placeCall(to, {
             from: org.callerId,
             context: callContext,
+            opener: name ? `Hey, is this ${name.split(/\s+/)[0]}? It's Jess from Revenue Recall.` : undefined,
             ...callVoiceProfile(org.ttsVoiceId),
             voicemail: callVoicemail,
-            meta: Object.keys(callMeta).length ? signCallMeta(callMeta) : undefined,
+            dynamic: {
+              firstName: name.split(/\s+/)[0] || "there",
+              scenario,
+              reason: t.reason || task.goal,
+              business: contact?.company || "",
+              priorSummary: history.slice(0, 3).join(" | "),
+              offer: scenario,
+            },
+            meta: Object.keys(callMeta).length ? signCallMeta({ ...callMeta, aiPaused: "false" }) : undefined,
           });
           result = sendOutcome(res.status);
           if (result !== "skipped") {

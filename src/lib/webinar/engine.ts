@@ -49,7 +49,7 @@ export interface IngestResult {
 
 export interface WebinarPorts {
   now(): Date;
-  placeCall(input: { to: string; opener: string; voicemail?: string; context: string; meta: Record<string, string> }): Promise<{ ok: boolean; id?: string; detail?: string }>;
+  placeCall(input: { to: string; opener: string; voicemail?: string; context: string; meta: Record<string, string>; dynamic?: { firstName?: string; scenario?: "webinar_leave"; reason?: string; webinarName?: string; bookingUrl?: string; offer?: string } }): Promise<{ ok: boolean; id?: string; detail?: string }>;
   sendSms(input: { to: string; body: string }): Promise<{ ok: boolean; id?: string; detail?: string }>;
   sendEmail(input: { to: string; subject: string; body: string }): Promise<{ ok: boolean; id?: string; detail?: string }>;
   reply(input: { channel: "sms" | "email"; name: string; incoming: string; title: string }): Promise<{ body: string; subject?: string }>;
@@ -86,6 +86,7 @@ function defaultPorts(): WebinarPorts {
         voicemail: input.voicemail,
         context: input.context,
         meta: signCallMeta(input.meta),
+        dynamic: input.dynamic,
         ...callVoiceProfile(spoken),
       });
       return mapSend(r);
@@ -387,11 +388,19 @@ async function deliver(
   try {
     if (action.channel === "call" && reg.phone) {
       const drop = action.voicemail && !reg.voicemailDropped;
+      const minute = session?.offerAt ? "the offer" : "the session";
       return await p.placeCall({
         to: reg.phone,
         opener: callOpener(reg, session ?? undefined, action.purpose),
         voicemail: drop ? voicemailScript(reg, session ?? undefined, action.purpose) : undefined,
         context: callContext(reg, session ?? undefined, action.purpose),
+        dynamic: {
+          firstName: (reg.name || "there").split(/\s+/)[0],
+          scenario: "webinar_leave",
+          webinarName: session?.title || "the session",
+          reason: reg.state === "pitch_drop" ? `left the webinar at ${minute}` : `left the webinar (${reg.state})`,
+          offer: "webinar",
+        },
         meta: {
           orgId,
           contactId: reg.contactId ?? "",
